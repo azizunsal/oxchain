@@ -1,3 +1,3 @@
 ## OX-CHAIN
 
-This simple blockchain application is intended to be a learning material for the fundamentals of a Blockchain.
+This simple blockchain application is intended as a learning resource for understanding the fundamentals of blockchain technology.
