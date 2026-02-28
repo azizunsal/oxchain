@@ -3,9 +3,11 @@ use crate::transaction::Transaction;
 
 use crate::hashable::Hashable;
 use crate::wallet::Wallet;
+use serde::Serialize;
 use std::fmt;
 use std::fmt::Formatter;
 
+#[derive(Serialize)]
 pub struct Blocks(pub Vec<Block>);
 
 impl fmt::Display for Blocks {
@@ -14,6 +16,7 @@ impl fmt::Display for Blocks {
     }
 }
 
+#[derive(Serialize)]
 pub struct Blockchain {
     pub blocks: Blocks,
 }

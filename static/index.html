@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Oxchain Visualizer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f1117; color: #e2e8f0; font-family: 'Courier New', monospace; min-height: 100vh; }
+  header { background: #1a1d27; border-bottom: 1px solid #2d3148; padding: 16px 32px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 1.2rem; color: #a78bfa; letter-spacing: 2px; text-transform: uppercase; }
+  header span { font-size: 0.75rem; color: #64748b; }
+  #status-badge { margin-left: auto; padding: 4px 12px; border-radius: 999px; font-size: 0.7rem; font-weight: bold; letter-spacing: 1px; }
+  .valid { background: #14532d; color: #4ade80; }
+  .invalid { background: #450a0a; color: #f87171; }
+
+  #chain-container { padding: 40px 32px; overflow-x: auto; }
+  #chain { display: flex; align-items: center; gap: 0; min-width: max-content; }
+
+  .block-card {
+    background: #1a1d27; border: 2px solid #2d3148; border-radius: 8px;
+    padding: 16px; width: 160px; cursor: pointer; transition: border-color 0.2s, transform 0.1s;
+    flex-shrink: 0;
+  }
+  .block-card:hover { border-color: #a78bfa; transform: translateY(-2px); }
+  .block-card.active { border-color: #a78bfa; background: #1e1b33; }
+  .block-card.genesis { border-color: #f59e0b; }
+  .block-label { font-size: 0.65rem; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .block-id { font-size: 1.4rem; font-weight: bold; color: #a78bfa; }
+  .block-hash { font-size: 0.6rem; color: #94a3b8; margin-top: 6px; word-break: break-all; line-height: 1.4; }
+  .block-txcount { margin-top: 8px; font-size: 0.7rem; color: #4ade80; }
+
+  .arrow { color: #4b5563; font-size: 1.4rem; padding: 0 8px; flex-shrink: 0; }
+
+  #detail-panel {
+    margin: 0 32px 40px; background: #1a1d27; border: 1px solid #2d3148;
+    border-radius: 8px; padding: 24px; display: none;
+  }
+  #detail-panel h2 { font-size: 0.9rem; color: #a78bfa; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 20px; }
+  .detail-grid { display: grid; grid-template-columns: 160px 1fr; gap: 10px 16px; align-items: start; }
+  .detail-key { font-size: 0.7rem; color: #64748b; text-transform: uppercase; letter-spacing: 1px; padding-top: 2px; }
+  .detail-val { font-size: 0.75rem; color: #e2e8f0; word-break: break-all; line-height: 1.6; }
+  .detail-val.hash { color: #818cf8; }
+  .detail-val.amount { color: #4ade80; }
+
+  .tx-list { margin-top: 24px; }
+  .tx-list h3 { font-size: 0.7rem; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .tx-item { background: #0f1117; border: 1px solid #2d3148; border-radius: 6px; padding: 12px; margin-bottom: 8px; }
+  .tx-row { display: grid; grid-template-columns: 80px 1fr; gap: 4px 12px; margin-bottom: 4px; }
+  .tx-key { font-size: 0.65rem; color: #64748b; }
+  .tx-val { font-size: 0.65rem; color: #e2e8f0; word-break: break-all; }
+  .tx-amount { color: #4ade80; font-weight: bold; }
+
+  #loading { text-align: center; padding: 60px; color: #64748b; font-size: 0.85rem; }
+  #error { text-align: center; padding: 60px; color: #f87171; font-size: 0.85rem; display: none; }
+
+  /* ── Controls row ─────────────────────────────── */
+  #controls { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 32px 0; }
+  .panel { background: #1a1d27; border: 1px solid #2d3148; border-radius: 8px; overflow: hidden; }
+  .panel-header { background: #12141e; padding: 10px 16px; border-bottom: 1px solid #2d3148;
+    font-size: 0.7rem; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
+  .panel-body { padding: 16px; }
+  .form-row { display: grid; grid-template-columns: 72px 1fr; align-items: center;
+    gap: 8px; margin-bottom: 10px; font-size: 0.72rem; color: #64748b; }
+  select, input[type=number] {
+    background: #0f1117; border: 1px solid #2d3148; border-radius: 4px;
+    color: #e2e8f0; padding: 6px 8px; font-family: inherit; font-size: 0.72rem; width: 100%;
+  }
+  select:focus, input[type=number]:focus { outline: none; border-color: #a78bfa; }
+  .btn { padding: 8px 16px; border-radius: 4px; border: none; cursor: pointer;
+    font-family: inherit; font-size: 0.72rem; font-weight: bold; letter-spacing: 1px;
+    text-transform: uppercase; transition: opacity 0.15s; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: #a78bfa; color: #0f1117; }
+  .btn-primary:not(:disabled):hover { opacity: 0.85; }
+  .btn-mine { background: #f59e0b; color: #0f1117; width: 100%; margin-top: 8px; }
+  .btn-mine:not(:disabled):hover { opacity: 0.85; }
+  #tx-feedback { font-size: 0.68rem; margin-top: 8px; min-height: 16px; }
+  .ok { color: #4ade80; } .err { color: #f87171; }
+  #mempool-list { max-height: 148px; overflow-y: auto; }
+  .mp-item { background: #0f1117; border: 1px solid #2d3148; border-radius: 4px;
+    padding: 8px 10px; margin-bottom: 6px; font-size: 0.68rem; }
+  .mp-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
+  .mp-key { color: #64748b; } .mp-val { color: #e2e8f0; }
+  .mp-amount { color: #4ade80; font-weight: bold; }
+  #mempool-empty { color: #64748b; font-size: 0.72rem; text-align: center; padding: 20px 0; }
+
+  /* ── Wallets panel ────────────────────────────── */
+  #wallets-panel { margin: 16px 32px 0; }
+  #wallets-panel .panel-header { display: flex; align-items: center; justify-content: space-between; }
+  .wallet-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 14px 16px; }
+  .wallet-card { background: #0f1117; border: 1px solid #2d3148; border-radius: 6px; padding: 12px; }
+  .wallet-name { font-size: 0.8rem; font-weight: bold; color: #a78bfa; margin-bottom: 4px; }
+  .wallet-key  { font-size: 0.6rem; color: #475569; margin-bottom: 8px; }
+  .wallet-balance { font-size: 1rem; font-weight: bold; }
+  .wallet-balance.positive { color: #4ade80; }
+  .wallet-balance.zero     { color: #64748b; }
+  .wallet-balance.negative { color: #f87171; }
+  .wallet-balance-label { font-size: 0.6rem; color: #475569; margin-top: 2px; }
+
+  #log-panel {
+    margin: 0 32px 40px; background: #0a0c13; border: 1px solid #2d3148;
+    border-radius: 8px; overflow: hidden;
+  }
+  #log-panel-header {
+    background: #1a1d27; padding: 10px 16px; display: flex; align-items: center;
+    gap: 8px; border-bottom: 1px solid #2d3148;
+  }
+  #log-panel-header span { font-size: 0.7rem; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot-red { background: #ef4444; }
+  .dot-yellow { background: #f59e0b; }
+  .dot-green { background: #4ade80; }
+  #log-output {
+    padding: 16px; max-height: 220px; overflow-y: auto;
+    font-size: 0.72rem; line-height: 1.8;
+  }
+  .log-line { color: #94a3b8; }
+  .log-line.start { color: #f59e0b; }
+  .log-line.mined { color: #4ade80; }
+  .log-line.info { color: #818cf8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#9730; Oxchain</h1>
+  <span>Blockchain Visualizer</span>
+  <div id="status-badge"></div>
+  <div id="diff-badge" style="margin-left:8px;padding:4px 12px;border-radius:999px;font-size:0.7rem;font-weight:bold;letter-spacing:1px;background:#1e1b33;color:#a78bfa;"></div>
+  <div id="countdown-badge" style="margin-left:4px;padding:4px 14px;border-radius:999px;font-size:0.7rem;font-weight:bold;letter-spacing:1px;background:#14532d;color:#4ade80;">&#9654; NEXT: --</div>
+</header>
+
+<div id="wallets-panel" class="panel">
+  <div class="panel-header">Wallets</div>
+  <div class="wallet-grid" id="wallet-grid"></div>
+</div>
+
+<div id="controls">
+  <!-- New Transaction -->
+  <div class="panel">
+    <div class="panel-header">New Transaction</div>
+    <div class="panel-body">
+      <div class="form-row"><label>From</label>
+        <select id="tx-from"></select></div>
+      <div class="form-row"><label>To</label>
+        <select id="tx-to"></select></div>
+      <div class="form-row"><label>Amount</label>
+        <input type="number" id="tx-amount" min="0.0001" step="0.0001" value="1.0"></div>
+      <button class="btn btn-primary" id="btn-add-tx" onclick="addTransaction()">Add to Mempool</button>
+      <div id="tx-feedback"></div>
+    </div>
+  </div>
+  <!-- Mempool -->
+  <div class="panel">
+    <div class="panel-header">Mempool &nbsp;<span id="mp-count" style="color:#a78bfa"></span></div>
+    <div class="panel-body">
+      <div id="mempool-list"><div id="mempool-empty">No pending transactions</div></div>
+      <button class="btn btn-mine" id="btn-mine" onclick="mineBlock()">⛏ Mine New Block</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading">Fetching blockchain data...</div>
+<div id="error">Failed to load blockchain. Is the server running?</div>
+<div id="chain-container" style="display:none">
+  <div id="chain"></div>
+</div>
+<div id="detail-panel"></div>
+
+<div id="log-panel">
+  <div id="log-panel-header">
+    <div class="dot dot-red"></div><div class="dot dot-yellow"></div><div class="dot dot-green"></div>
+    <span>Mining Logs</span>
+  </div>
+  <div id="log-output"><span class="log-line info">Loading logs...</span></div>
+</div>
+
+<script>
+let blocks = [];
+let wallets = [];
+let selected = null;
+
+function shortHash(h) {
+  return h ? h.slice(0, 8) + '...' + h.slice(-6) : '—';
+}
+
+function formatTs(ts) {
+  return new Date(ts * 1000).toLocaleString();
+}
+
+function renderChain(data) {
+  blocks = data;
+  const chain = document.getElementById('chain');
+  chain.innerHTML = '';
+  blocks.forEach((block, i) => {
+    if (i > 0) {
+      const arrow = document.createElement('div');
+      arrow.className = 'arrow';
+      arrow.textContent = '→';
+      chain.appendChild(arrow);
+    }
+    const card = document.createElement('div');
+    card.className = 'block-card' + (block.id === 0 ? ' genesis' : '');
+    card.dataset.idx = i;
+    card.innerHTML = `
+      <div class="block-label">${block.id === 0 ? 'Genesis' : 'Block'}</div>
+      <div class="block-id">#${block.id}</div>
+      <div class="block-hash">${shortHash(block.hash)}</div>
+      <div class="block-txcount">&#9632; ${block.transactions.length} tx</div>
+    `;
+    card.addEventListener('click', () => selectBlock(i));
+    chain.appendChild(card);
+  });
+  document.getElementById('chain-container').style.display = 'block';
+  document.getElementById('loading').style.display = 'none';
+  // On first load default to block 0; on refresh keep the current selection
+  selectBlock(selected !== null ? Math.min(selected, blocks.length - 1) : 0);
+}
+
+function selectBlock(idx) {
+  selected = idx;
+  document.querySelectorAll('.block-card').forEach((c, i) => {
+    c.classList.toggle('active', i === idx);
+  });
+  const block = blocks[idx];
+  const txs = block.transactions; // Transactions newtype serializes transparently
+  const panel = document.getElementById('detail-panel');
+  panel.style.display = 'block';
+
+  const txHtml = txs.length === 0 ? '<p style="color:#64748b;font-size:0.75rem">No transactions</p>' :
+    txs.map((tx, i) => `
+      <div class="tx-item">
+        <div class="tx-row"><span class="tx-key">TX #${i + 1}</span><span class="tx-val hash">${shortHash(tx.id)}</span></div>
+        <div class="tx-row"><span class="tx-key">From</span><span class="tx-val">${shortHash(tx.sender)}</span></div>
+        <div class="tx-row"><span class="tx-key">To</span><span class="tx-val">${shortHash(tx.recipient)}</span></div>
+        <div class="tx-row"><span class="tx-key">Amount</span><span class="tx-val tx-amount">${tx.amount.toFixed(4)}</span></div>
+        <div class="tx-row"><span class="tx-key">Time</span><span class="tx-val">${formatTs(tx.timestamp)}</span></div>
+      </div>
+    `).join('');
+
+  panel.innerHTML = `
+    <h2>Block #${block.id} Details</h2>
+    <div class="detail-grid">
+      <span class="detail-key">Hash</span>
+      <span class="detail-val hash">${block.hash || '(unmined)'}</span>
+      <span class="detail-key">Previous Hash</span>
+      <span class="detail-val hash">${block.previous_hash || '—'}</span>
+      <span class="detail-key">Merkle Root</span>
+      <span class="detail-val hash">${block.merkle_root || '—'}</span>
+      <span class="detail-key">Nonce</span>
+      <span class="detail-val">${block.nonce}</span>
+      <span class="detail-key">Timestamp</span>
+      <span class="detail-val">${formatTs(block.timestamp)}</span>
+      <span class="detail-key">Transactions</span>
+      <span class="detail-val">${txs.length}</span>
+    </div>
+    <div class="tx-list">
+      <h3>Transactions</h3>
+      ${txHtml}
+    </div>
+  `;
+}
+
+async function load() {
+  try {
+    const res = await fetch('/api/blockchain');
+    if (!res.ok) throw new Error(res.statusText);
+    const data = await res.json();
+    const blockList = data.blocks; // Blocks newtype serializes transparently
+
+    // Validate chain client-side
+    let valid = true;
+    for (let i = 1; i < blockList.length; i++) {
+      if (blockList[i].previous_hash !== blockList[i - 1].hash) { valid = false; break; }
+    }
+    const badge = document.getElementById('status-badge');
+    badge.textContent = valid ? '✓ CHAIN VALID' : '✗ CHAIN INVALID';
+    badge.className = valid ? 'valid' : 'invalid';
+
+    renderChain(blockList);
+  } catch (e) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('error').style.display = 'block';
+    console.error(e);
+  }
+}
+
+async function loadLogs() {
+  try {
+    const res = await fetch('/api/logs');
+    if (!res.ok) return;
+    const lines = await res.json();
+    const out = document.getElementById('log-output');
+    out.innerHTML = lines.map(line => {
+      let cls = 'log-line';
+      if (line.startsWith('Started')) cls += ' start';
+      else if (line.includes('mined in')) cls += ' mined';
+      else if (line.startsWith('Application')) cls += ' info';
+      return `<div class="${cls}">$ ${line}</div>`;
+    }).join('');
+    out.scrollTop = out.scrollHeight;
+  } catch (e) {
+    document.getElementById('log-output').innerHTML =
+      '<span class="log-line" style="color:#f87171">Failed to load logs.</span>';
+  }
+}
+
+async function loadWallets() {
+  const res = await fetch('/api/wallets');
+  wallets = await res.json();
+
+  // Populate dropdowns — show available (confirmed - pending) balance
+  ['tx-from', 'tx-to'].forEach(id => {
+    const prev = document.getElementById(id).value;
+    const sel = document.getElementById(id);
+    sel.innerHTML = wallets.map(w =>
+      `<option value="${w.public_key}">${w.name} (avail: ${w.available.toFixed(2)})</option>`
+    ).join('');
+    if (prev) sel.value = prev;
+  });
+  if (!document.getElementById('tx-to').value ||
+      document.getElementById('tx-from').value === document.getElementById('tx-to').value) {
+    document.getElementById('tx-to').selectedIndex = 1;
+  }
+
+  // Render wallet cards
+  const grid = document.getElementById('wallet-grid');
+  grid.innerHTML = wallets.map(w => {
+    const pending = w.balance - w.available;
+    const cls = w.available > 0 ? 'positive' : w.available < 0 ? 'negative' : 'zero';
+    return `
+      <div class="wallet-card">
+        <div class="wallet-name">${w.name}</div>
+        <div class="wallet-key">${w.public_key.slice(0,10)}…${w.public_key.slice(-8)}</div>
+        <div class="wallet-balance ${cls}">${w.available.toFixed(4)}</div>
+        <div class="wallet-balance-label">available${pending > 0 ? ` &nbsp;·&nbsp; ${pending.toFixed(4)} pending` : ''}</div>
+      </div>`;
+  }).join('');
+}
+
+function walletName(pubkey) {
+  const w = wallets.find(w => w.public_key === pubkey);
+  return w ? w.name : pubkey.slice(0, 8) + '...';
+}
+
+async function loadMempool() {
+  const res = await fetch('/api/mempool');
+  const txs = await res.json();
+  const list = document.getElementById('mempool-list');
+  document.getElementById('mp-count').textContent = txs.length ? `(${txs.length})` : '';
+  if (!txs.length) {
+    list.innerHTML = '<div id="mempool-empty">No pending transactions</div>';
+    return;
+  }
+  list.innerHTML = txs.map(tx => `
+    <div class="mp-item">
+      <div class="mp-row"><span class="mp-key">From</span><span class="mp-val">${walletName(tx.sender)}</span></div>
+      <div class="mp-row"><span class="mp-key">To</span><span class="mp-val">${walletName(tx.recipient)}</span></div>
+      <div class="mp-row"><span class="mp-key">Amount</span><span class="mp-val mp-amount">${tx.amount.toFixed(4)}</span></div>
+    </div>`).join('');
+}
+
+async function addTransaction() {
+  const from = document.getElementById('tx-from').value;
+  const to   = document.getElementById('tx-to').value;
+  const amount = parseFloat(document.getElementById('tx-amount').value);
+  const fb = document.getElementById('tx-feedback');
+  if (from === to) { fb.innerHTML = '<span class="err">Sender and recipient must differ.</span>'; return; }
+  if (!amount || amount <= 0) { fb.innerHTML = '<span class="err">Invalid amount.</span>'; return; }
+  const sender = wallets.find(w => w.public_key === from);
+  if (sender && amount > sender.available) {
+    fb.innerHTML = `<span class="err">Insufficient funds (available: ${sender.available.toFixed(4)}).</span>`;
+    return;
+  }
+  document.getElementById('btn-add-tx').disabled = true;
+  const res = await fetch('/api/transaction', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ from, to, amount })
+  });
+  const data = await res.json();
+  document.getElementById('btn-add-tx').disabled = false;
+  if (data.ok) {
+    fb.innerHTML = `<span class="ok">Added: ${data.id.slice(0,8)}…</span>`;
+    loadMempool();
+    loadLogs();
+    loadWallets();
+  } else {
+    fb.innerHTML = `<span class="err">${data.error}</span>`;
+  }
+}
+
+async function mineBlock() {
+  const btn = document.getElementById('btn-mine');
+  btn.disabled = true;
+  btn.textContent = 'Mining…';
+  const res = await fetch('/api/mine', { method: 'POST' });
+  const data = await res.json();
+  btn.disabled = false;
+  btn.textContent = '⛏ Mine New Block';
+  if (data.ok) {
+    await Promise.all([load(), loadMempool(), loadLogs(), loadWallets(), loadNextMineTime()]);
+  } else {
+    document.getElementById('tx-feedback').innerHTML =
+      `<span class="err">${data.error}</span>`;
+  }
+}
+
+async function loadDifficulty() {
+  const res = await fetch('/api/difficulty');
+  const data = await res.json();
+  document.getElementById('diff-badge').textContent = `DIFF: ${data.zeros} zero${data.zeros !== 1 ? 's' : ''}`;
+}
+
+let nextMineAt = null;
+
+async function loadNextMineTime() {
+  const res = await fetch('/api/next-mine-time');
+  const data = await res.json();
+  nextMineAt = data.next_mine_at;
+}
+
+function updateCountdown() {
+  const badge = document.getElementById('countdown-badge');
+  if (nextMineAt === null) { badge.textContent = '⛏ NEXT: --'; return; }
+  const remaining = Math.max(0, nextMineAt - Math.floor(Date.now() / 1000));
+  const m = Math.floor(remaining / 60);
+  const s = String(remaining % 60).padStart(2, '0');
+  badge.textContent = `⛏ NEXT: ${m}:${s}`;
+  // Flash when imminent
+  badge.style.background = remaining <= 5 ? '#78350f' : '#14532d';
+  badge.style.color = remaining <= 5 ? '#fbbf24' : '#4ade80';
+}
+
+// Tick every second
+setInterval(updateCountdown, 1000);
+
+async function refreshAll() {
+  await Promise.all([load(), loadMempool(), loadWallets(), loadLogs(), loadDifficulty(), loadNextMineTime()]);
+}
+
+loadWallets();
+load();
+loadMempool();
+loadLogs();
+loadDifficulty();
+loadNextMineTime();
+
+// Auto-refresh every 5s so the UI picks up auto-mined blocks
+setInterval(refreshAll, 5000);
+</script>
+</body>
+</html>
