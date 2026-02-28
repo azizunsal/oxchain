@@ -1,21 +1,30 @@
 use crate::hashable::Hashable;
 use crate::Hash;
 use chrono::Utc;
+use serde::ser::Serializer;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::fmt::Formatter;
 use x25519_dalek::PublicKey;
 
-#[derive(Debug)]
+fn serialize_pubkey<S: Serializer>(key: &PublicKey, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&hex::encode(key.as_bytes()))
+}
+
+#[derive(Debug, Serialize)]
 pub struct Transaction {
     pub id: String,
+    #[serde(serialize_with = "serialize_pubkey")]
     pub sender: PublicKey,
+    #[serde(serialize_with = "serialize_pubkey")]
     pub recipient: PublicKey,
     pub amount: f64,
     pub timestamp: i64,
     pub sequence: u64,
 }
 
+#[derive(Serialize)]
 pub struct Transactions(pub Vec<Transaction>);
 
 impl fmt::Display for Transaction {

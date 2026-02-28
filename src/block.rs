@@ -4,13 +4,15 @@ use crate::utility::hash_utils::{find_merkle_root, hash_to_binary_representation
 use crate::hashable::Hashable;
 use crate::Hash;
 use chrono::Utc;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::fmt::Formatter;
 use std::time::Instant;
 
-const DIFFICULTY_PREFIX: &str = "0";
+pub const DEFAULT_DIFFICULTY: &str = "0";
 
+#[derive(Serialize)]
 pub struct Block {
     pub id: u64,
     pub previous_hash: String,
@@ -59,30 +61,30 @@ impl Block {
         }
     }
     pub fn mine(&mut self) {
+        self.mine_with_log(DEFAULT_DIFFICULTY, |msg| println!("{}", msg));
+    }
+
+    pub fn mine_with_log(&mut self, difficulty: &str, mut log: impl FnMut(String)) {
         let s = Instant::now();
-        println!("Started to mine block #{}", self.id);
+        log(format!("Started to mine block #{} (difficulty: {} zeros)", self.id, difficulty.len()));
         let tx_list: Vec<String> = self.transactions.0.iter().map(|tx| tx.id.clone()).collect();
         self.merkle_root = find_merkle_root(tx_list);
         loop {
             if self.nonce > 0 && self.nonce % 1000000 == 0 {
-                println!("Still working on block #{}, nonce={}.", self.id, self.nonce);
+                log(format!("Still working on block #{}, nonce={}.", self.id, self.nonce));
             }
             let hash: Hash = self.hash();
             let binary_hash = hash_to_binary_representation(hash);
-            if binary_hash.starts_with(DIFFICULTY_PREFIX) {
-                let hash_str = hex::encode(hash);
-                self.hash = hash_str;
+            if binary_hash.starts_with(difficulty) {
+                self.hash = hex::encode(hash);
                 break;
             }
             self.nonce += 1;
         }
-        println!(
-            "Block #{} mined in '{}' sec. Nonce={}, Hash={:?}",
-            s.elapsed().as_secs(),
-            self.id,
-            self.nonce,
-            self.hash
-        );
+        log(format!(
+            "Block #{} mined in {} sec. Nonce={}, Hash={}",
+            self.id, s.elapsed().as_secs(), self.nonce, self.hash
+        ));
     }
 
     pub fn add_transaction(&mut self, transaction: Option<Transaction>) -> bool {
