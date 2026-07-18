@@ -52,6 +52,7 @@ src/
 ├── main.rs             — headless demo entry point
 ├── block.rs            — Block struct, PoW mining, difficulty
 ├── blockchain.rs       — Blockchain, chain validation
+├── lesson_scenario.rs  — deterministic consensus lesson scenario
 ├── transaction.rs      — Transaction, hashing, serialization
 ├── wallet.rs           — Wallet, key generation
 ├── application.rs      — App bootstrap, mempool
@@ -63,8 +64,23 @@ src/
     └── server.rs       — Axum HTTP server + auto-miner
 
 static/
-└── index.html          — single-page blockchain visualizer
+├── index.html          — single-page blockchain visualizer
+├── lesson.html         — guided consensus lesson markup
+├── lesson.css          — lesson design system and responsive layout
+└── lesson.js           — lesson state machine and API rendering
+
+tests/e2e/
+└── lesson.spec.js      — desktop and mobile browser journeys
 ```
+
+---
+
+### Project documentation
+
+- [Design system](DESIGN.md)
+- [Consensus lesson design and engineering decisions](docs/design-pow-consensus-lesson.md)
+- [Deferred work](TODOS.md)
+- [Release history](CHANGELOG.md)
 
 ---
 
