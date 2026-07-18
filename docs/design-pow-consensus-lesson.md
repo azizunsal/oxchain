@@ -70,7 +70,7 @@ Use Approach B: a purpose-built, deterministic lesson.
 
 The lesson should be a distinct route or mode so the current explorer remains available. Version 1 uses deterministic, client-side snapshots backed by one immutable scenario returned from `GET /api/lesson`. A pure Rust `lesson_scenario` module creates and validates both branches and returns a serialized `LessonScenario`. It does not mutate the server's shared blockchain, wait for real mining, or persist progress across refreshes.
 
-Approved rough wireframe: `/Users/azizunsal/.gstack/projects/azizunsal-oxchain/designs/pow-consensus-lesson-20260712/approved-wireframe.png`.
+Approved rough wireframe: [proof-of-work consensus lesson wireframe](assets/pow-consensus-lesson-wireframe.png).
 
 ### Information architecture
 
