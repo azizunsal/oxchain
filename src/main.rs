@@ -16,5 +16,5 @@ fn main() {
     block.add_transaction(Some(tx1));
     block.add_transaction(Some(tx2));
     block.add_transaction(Some(tx3));
-    block.mine();
+    block.mine().expect("demo block must mine");
 }

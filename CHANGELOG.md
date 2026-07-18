@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0.0] - 2026-07-18
+
+### Added
+
+- Learn how independent proof-of-work nodes temporarily disagree and converge through a five-minute guided lesson.
+- Compare a bank-managed ledger with decentralized agreement using responsive, accessible visualizations and comprehension checks.
+- Serve a deterministic lesson scenario through a versioned API with typed block, transaction, Merkle-root, and difficulty validation.
+
+### Fixed
+
+- Reject blocks whose transaction bodies, stored transaction IDs, or Merkle roots have been tampered with.
+- Preserve leading zero bits when evaluating proof-of-work difficulty.
+
+### Changed
+
+- Run desktop and mobile Playwright journeys in CI, retain browser failure artifacts, and enforce scoped Rust coverage for changed consensus modules.
+
 ## OxChain 0.1.3 (2022-01-04)
 
 ### Added
@@ -32,4 +49,3 @@
 ### Changed
 
 - Removed useless `data`, instead add `Transaction` in `Block` struct.
-

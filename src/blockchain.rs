@@ -1,6 +1,4 @@
 use crate::block::Block;
-use crate::transaction::Transaction;
-
 use crate::hashable::Hashable;
 use crate::wallet::Wallet;
 use serde::Serialize;

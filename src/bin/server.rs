@@ -1,13 +1,14 @@
 use axum::{
     extract::State,
-    response::Html,
+    http::{header, HeaderValue},
+    response::{Html, IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
-use oxchainlib::{Block, Blockchain, Transaction, Wallet, DEFAULT_DIFFICULTY};
+use chrono::Utc;
+use oxchainlib::{lesson_scenario, Block, BlockValidationError, Blockchain, LessonScenario, Transaction, Wallet, DEFAULT_DIFFICULTY};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
-use chrono::Utc;
 use tower_http::cors::CorsLayer;
 use x25519_dalek::PublicKey;
 
@@ -30,6 +31,7 @@ struct AppState {
     difficulty: Arc<Mutex<String>>,
     miner_pubkey: [u8; 32],
     next_mine_at: Arc<Mutex<i64>>,
+    lesson: Arc<LessonScenario>,
 }
 
 #[derive(Deserialize)]
@@ -53,14 +55,14 @@ fn confirmed_balance(pubkey: &str, chain: &Blockchain) -> f64 {
     chain.blocks.0.iter().flat_map(|b| b.transactions.0.iter()).fold(0.0, |acc, tx| {
         let sender = hex::encode(tx.sender.as_bytes());
         let recipient = hex::encode(tx.recipient.as_bytes());
-        let delta = if recipient == pubkey { tx.amount } else { 0.0 }
-                  - if sender    == pubkey { tx.amount } else { 0.0 };
+        let delta = if recipient == pubkey { tx.amount } else { 0.0 } - if sender == pubkey { tx.amount } else { 0.0 };
         acc + delta
     })
 }
 
 fn pending_spent(pubkey: &str, mempool: &[Transaction]) -> f64 {
-    mempool.iter()
+    mempool
+        .iter()
         .filter(|tx| hex::encode(tx.sender.as_bytes()) == pubkey)
         .map(|tx| tx.amount)
         .sum()
@@ -77,11 +79,20 @@ struct WalletWithBalance {
 async fn get_wallets(State(s): State<AppState>) -> Json<Vec<WalletWithBalance>> {
     let chain = s.chain.lock().unwrap();
     let mempool = s.mempool.lock().unwrap();
-    let result = s.wallets.iter().map(|w| {
-        let balance = confirmed_balance(&w.public_key, &chain);
-        let available = balance - pending_spent(&w.public_key, &mempool);
-        WalletWithBalance { name: w.name.clone(), public_key: w.public_key.clone(), balance, available }
-    }).collect();
+    let result = s
+        .wallets
+        .iter()
+        .map(|w| {
+            let balance = confirmed_balance(&w.public_key, &chain);
+            let available = balance - pending_spent(&w.public_key, &mempool);
+            WalletWithBalance {
+                name: w.name.clone(),
+                public_key: w.public_key.clone(),
+                balance,
+                available,
+            }
+        })
+        .collect();
     Json(result)
 }
 
@@ -123,9 +134,13 @@ fn adjust_difficulty(chain: &Blockchain, current: &str) -> String {
 
 /// Core mining logic shared by manual and automatic miners.
 /// Always mines — prepends a coinbase reward tx regardless of mempool state.
-fn mine_now(chain: &Arc<Mutex<Blockchain>>, mempool: &Arc<Mutex<Vec<Transaction>>>,
-            logs: &Arc<Mutex<Vec<String>>>, difficulty: &Arc<Mutex<String>>,
-            miner_pubkey: [u8; 32]) {
+fn mine_now(
+    chain: &Arc<Mutex<Blockchain>>,
+    mempool: &Arc<Mutex<Vec<Transaction>>>,
+    logs: &Arc<Mutex<Vec<String>>>,
+    difficulty: &Arc<Mutex<String>>,
+    miner_pubkey: [u8; 32],
+) -> Result<(), BlockValidationError> {
     let diff = difficulty.lock().unwrap().clone();
     let (next_id, prev_hash) = {
         let c = chain.lock().unwrap();
@@ -141,14 +156,16 @@ fn mine_now(chain: &Arc<Mutex<Blockchain>>, mempool: &Arc<Mutex<Vec<Transaction>
 
     // Drain mempool
     let txs: Vec<Transaction> = mempool.lock().unwrap().drain(..).collect();
-    for tx in txs { block.add_transaction(Some(tx)); }
+    for tx in txs {
+        block.add_transaction(Some(tx));
+    }
 
     let logs2 = Arc::clone(logs);
     let diff2 = diff.clone();
     block.mine_with_log(&diff2, move |msg| {
         println!("{}", msg);
         logs2.lock().unwrap().push(msg);
-    });
+    })?;
 
     {
         let mut c = chain.lock().unwrap();
@@ -161,20 +178,12 @@ fn mine_now(chain: &Arc<Mutex<Blockchain>>, mempool: &Arc<Mutex<Vec<Transaction>
         }
         *difficulty.lock().unwrap() = new_diff;
     }
+    Ok(())
 }
 
-async fn add_transaction(
-    State(s): State<AppState>,
-    Json(req): Json<NewTxRequest>,
-) -> Json<serde_json::Value> {
-    let from_bytes: Result<[u8; 32], _> = hex::decode(&req.from)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or("bad from key");
-    let to_bytes: Result<[u8; 32], _> = hex::decode(&req.to)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or("bad to key");
+async fn add_transaction(State(s): State<AppState>, Json(req): Json<NewTxRequest>) -> Json<serde_json::Value> {
+    let from_bytes: Result<[u8; 32], _> = hex::decode(&req.from).ok().and_then(|b| b.try_into().ok()).ok_or("bad from key");
+    let to_bytes: Result<[u8; 32], _> = hex::decode(&req.to).ok().and_then(|b| b.try_into().ok()).ok_or("bad to key");
 
     match (from_bytes, to_bytes) {
         (Ok(f), Ok(t)) => {
@@ -192,7 +201,10 @@ async fn add_transaction(
             let tx = Transaction::new(PublicKey::from(f), PublicKey::from(t), req.amount);
             let id = tx.id.clone();
             s.mempool.lock().unwrap().push(tx);
-            s.logs.lock().unwrap().push(format!("Transaction {} added to mempool (amount: {})", &id[..8], req.amount));
+            s.logs
+                .lock()
+                .unwrap()
+                .push(format!("Transaction {} added to mempool (amount: {})", &id[..8], req.amount));
             Json(serde_json::json!({ "ok": true, "id": id }))
         }
         _ => Json(serde_json::json!({ "ok": false, "error": "Invalid public key" })),
@@ -201,20 +213,45 @@ async fn add_transaction(
 
 async fn mine_block(State(s): State<AppState>) -> Json<serde_json::Value> {
     let (chain, mempool, logs, difficulty, miner_pubkey) = (
-        Arc::clone(&s.chain), Arc::clone(&s.mempool),
-        Arc::clone(&s.logs), Arc::clone(&s.difficulty), s.miner_pubkey,
+        Arc::clone(&s.chain),
+        Arc::clone(&s.mempool),
+        Arc::clone(&s.logs),
+        Arc::clone(&s.difficulty),
+        s.miner_pubkey,
     );
     // Reset the countdown so the auto-miner restarts its interval from now
-    *s.next_mine_at.lock().unwrap() =
-        Utc::now().timestamp() + TARGET_BLOCK_SECS as i64;
+    *s.next_mine_at.lock().unwrap() = Utc::now().timestamp() + TARGET_BLOCK_SECS as i64;
     tokio::task::spawn_blocking(move || mine_now(&chain, &mempool, &logs, &difficulty, miner_pubkey))
         .await
-        .unwrap();
+        .expect("mining task panicked")
+        .expect("manual mining failed");
     Json(serde_json::json!({ "ok": true }))
 }
 
 async fn index() -> Html<&'static str> {
     Html(include_str!("../../static/index.html"))
+}
+
+async fn lesson_page() -> Html<&'static str> {
+    Html(include_str!("../../static/lesson.html"))
+}
+
+fn embedded_asset(content: &'static str, content_type: &'static str) -> Response {
+    let mut response = content.into_response();
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    response
+}
+
+async fn lesson_css() -> Response {
+    embedded_asset(include_str!("../../static/lesson.css"), "text/css; charset=utf-8")
+}
+
+async fn lesson_js() -> Response {
+    embedded_asset(include_str!("../../static/lesson.js"), "text/javascript; charset=utf-8")
+}
+
+async fn get_lesson(State(s): State<AppState>) -> Json<LessonScenario> {
+    Json((*s.lesson).clone())
 }
 
 #[tokio::main]
@@ -245,10 +282,12 @@ async fn main() {
         genesis.add_transaction(Some(Transaction::new(coinbase, wallet.public_key, 100.0)));
     }
     let init_diff = DEFAULT_DIFFICULTY.to_string();
-    genesis.mine_with_log(&init_diff, |msg| {
-        println!("{}", msg);
-        logs.lock().unwrap().push(msg);
-    });
+    genesis
+        .mine_with_log(&init_diff, |msg| {
+            println!("{}", msg);
+            logs.lock().unwrap().push(msg);
+        })
+        .expect("genesis block must mine");
 
     let mut chain = Blockchain::default();
     chain.blocks.0.push(genesis);
@@ -260,6 +299,8 @@ async fn main() {
 
     let first_mine_at = Utc::now().timestamp() + TARGET_BLOCK_SECS as i64;
 
+    let lesson = Arc::new(lesson_scenario().expect("lesson scenario must be valid at startup"));
+
     let state = AppState {
         chain: Arc::new(Mutex::new(chain)),
         mempool: Arc::new(Mutex::new(Vec::new())),
@@ -268,16 +309,17 @@ async fn main() {
         difficulty: Arc::new(Mutex::new(init_diff)),
         miner_pubkey,
         next_mine_at: Arc::new(Mutex::new(first_mine_at)),
+        lesson,
     };
 
     // Auto-miner: fires every TARGET_BLOCK_SECS unconditionally (coinbase ensures block is never empty)
     {
-        let chain      = Arc::clone(&state.chain);
-        let mempool    = Arc::clone(&state.mempool);
-        let logs       = Arc::clone(&state.logs);
+        let chain = Arc::clone(&state.chain);
+        let mempool = Arc::clone(&state.mempool);
+        let logs = Arc::clone(&state.logs);
         let difficulty = Arc::clone(&state.difficulty);
-        let next_mine  = Arc::clone(&state.next_mine_at);
-        let mp         = state.miner_pubkey;
+        let next_mine = Arc::clone(&state.next_mine_at);
+        let mp = state.miner_pubkey;
         tokio::spawn(async move {
             loop {
                 let secs_until = {
@@ -287,19 +329,25 @@ async fn main() {
                 };
                 tokio::time::sleep(std::time::Duration::from_secs(secs_until)).await;
 
-                let (c, m, l, d) = (Arc::clone(&chain), Arc::clone(&mempool),
-                                    Arc::clone(&logs), Arc::clone(&difficulty));
-                tokio::task::spawn_blocking(move || mine_now(&c, &m, &l, &d, mp)).await.ok();
+                let (c, m, l, d) = (Arc::clone(&chain), Arc::clone(&mempool), Arc::clone(&logs), Arc::clone(&difficulty));
+                match tokio::task::spawn_blocking(move || mine_now(&c, &m, &l, &d, mp)).await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => eprintln!("automatic mining failed: {error}"),
+                    Err(error) => eprintln!("automatic mining task failed: {error}"),
+                }
 
                 // Schedule next mine
-                *next_mine.lock().unwrap() =
-                    Utc::now().timestamp() + TARGET_BLOCK_SECS as i64;
+                *next_mine.lock().unwrap() = Utc::now().timestamp() + TARGET_BLOCK_SECS as i64;
             }
         });
     }
 
     let router = Router::new()
         .route("/", get(index))
+        .route("/lesson", get(lesson_page))
+        .route("/lesson.css", get(lesson_css))
+        .route("/lesson.js", get(lesson_js))
+        .route("/api/lesson", get(get_lesson))
         .route("/api/blockchain", get(get_blockchain))
         .route("/api/mempool", get(get_mempool))
         .route("/api/wallets", get(get_wallets))

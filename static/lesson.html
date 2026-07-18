@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How can strangers agree? · OX-CHAIN</title>
+  <link rel="stylesheet" href="/lesson.css">
+  <script src="/lesson.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#lesson-main">Skip to lesson</a>
+  <header class="site-header">
+    <a class="brand" href="/lesson" aria-label="OX-CHAIN lesson home">OX-CHAIN</a>
+    <span class="header-title">How can strangers agree?</span>
+    <a class="explorer-link" href="/">Open explorer</a>
+  </header>
+
+  <main id="lesson-main" class="lesson-shell">
+    <section class="lesson-progress" aria-label="Lesson progress">
+      <div class="progress-copy"><span id="step-count">Step 1 of 7</span><span id="time-left">about 5 minutes left</span></div>
+      <div class="progress-track" aria-hidden="true"><div id="progress-fill"></div></div>
+      <ol class="step-labels" aria-hidden="true">
+        <li>Begin</li><li>Bank</li><li>Copies</li><li>Fork</li><li>Work</li><li>Agree</li><li>Compare</li>
+      </ol>
+    </section>
+
+    <section class="lesson-intro" aria-labelledby="step-title">
+      <p id="eyebrow" class="eyebrow">The shared problem</p>
+      <h1 id="step-title" tabindex="-1">Alice wants to send Bob €20.</h1>
+      <p id="step-copy" class="lead">Both systems need an agreed record of what happened. Who should maintain it?</p>
+      <p id="timing-note" class="timing-note" hidden>Timing is compressed for this demonstration.</p>
+    </section>
+
+    <div id="load-status" class="load-status" role="status">Preparing network…</div>
+    <section id="error-panel" class="error-panel" role="alert" hidden>
+      <h2>The network example couldn’t be prepared.</h2>
+      <p id="error-copy">Your progress is safe. Try loading the example again, or open the blockchain explorer instead.</p>
+      <div class="error-actions"><button id="retry-button" type="button">Try again</button><a href="/">Open explorer</a></div>
+    </section>
+
+    <section id="workspace" class="workspace" aria-label="Ledger comparison">
+      <div class="model-tabs" role="tablist" aria-label="Comparison model">
+        <button id="tab-bank" role="tab" aria-selected="true" aria-controls="bank-panel">Bank ledger</button>
+        <button id="tab-pow" role="tab" aria-selected="false" aria-controls="pow-panel" tabindex="-1">PoW network</button>
+      </div>
+
+      <article id="bank-panel" class="model-panel bank-panel" role="tabpanel" aria-labelledby="tab-bank">
+        <header><h2>Bank-managed ledger</h2><p>One institution maintains the authoritative record.</p></header>
+        <div class="bank-flow">
+          <div class="person"><span>Alice</span><strong id="alice-balance">€100</strong></div>
+          <div class="transfer-arrow"><span>Send €20</span><span aria-hidden="true">→</span></div>
+          <div class="person"><span>Bob</span><strong id="bob-balance">€0</strong></div>
+        </div>
+        <div id="bank-ledger" class="ledger-object"><span>Official bank ledger</span><strong>Waiting for the transfer</strong></div>
+        <p class="decision-note"><strong>Who decides?</strong> The bank checks the request and updates the record it controls.</p>
+      </article>
+
+      <article id="pow-panel" class="model-panel pow-panel" role="tabpanel" aria-labelledby="tab-pow">
+        <header><h2>Proof-of-work network</h2><p>Each node checks the transfer and keeps its own copy.</p></header>
+        <div id="node-grid" class="node-grid" aria-label="Three independent nodes"></div>
+        <div id="work-meter" class="work-meter" hidden><span>Accumulated work</span><strong>Branch A: 2 · Branch B: 1</strong></div>
+        <p id="pow-decision" class="decision-note"><strong>Who decides?</strong> No single participant. Every node applies the same rules.</p>
+      </article>
+    </section>
+
+    <section id="comparison" class="comparison" hidden aria-labelledby="comparison-title">
+      <h2 id="comparison-title">Different systems, different trade-offs</h2>
+      <p>Neither system is free of trust or cost. They place trust, control, and responsibility in different places.</p>
+      <div class="tradeoff-list" id="tradeoff-list"></div>
+      <form id="quiz" class="quiz">
+        <fieldset><legend>1. Why can honest nodes temporarily disagree?</legend><label><input type="radio" name="q1" value="orders"> Blocks can reach nodes in different orders.</label><label><input type="radio" name="q1" value="manager"> A manager assigns different histories.</label></fieldset>
+        <fieldset><legend>2. Does proof of work decide whether a transaction is valid?</legend><label><input type="radio" name="q2" value="no"> No. Validation decides eligibility; work helps choose among valid histories.</label><label><input type="radio" name="q2" value="yes"> Yes. More work makes every transaction valid.</label></fieldset>
+        <fieldset><legend>3. Which is a real trade-off?</legend><label><input type="radio" name="q3" value="tradeoff"> PoW reduces reliance on one operator but costs computation and settles more slowly.</label><label><input type="radio" name="q3" value="better"> PoW is always better than a bank ledger.</label></fieldset>
+        <button type="submit">Check my understanding</button>
+        <p id="quiz-feedback" class="quiz-feedback" role="status"></p>
+      </form>
+    </section>
+
+    <div class="sr-only" id="announcer" aria-live="polite"></div>
+  </main>
+
+  <footer class="lesson-controls">
+    <button id="previous-button" class="secondary-button" type="button" disabled>Previous</button>
+    <button id="restart-button" class="restart-button" type="button">Restart</button>
+    <button id="next-button" class="primary-button" type="button" disabled>Start lesson</button>
+  </footer>
+</body>
+</html>
