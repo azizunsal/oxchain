@@ -12,7 +12,7 @@ fn serialize_pubkey<S: Serializer>(key: &PublicKey, s: S) -> Result<S::Ok, S::Er
     s.serialize_str(&hex::encode(key.as_bytes()))
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Transaction {
     pub id: String,
     #[serde(serialize_with = "serialize_pubkey")]
@@ -24,7 +24,7 @@ pub struct Transaction {
     pub sequence: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Transactions(pub Vec<Transaction>);
 
 impl fmt::Display for Transaction {
@@ -56,8 +56,10 @@ impl Hashable for Transaction {
 
 impl Transaction {
     pub fn new(sender: PublicKey, recipient: PublicKey, amount: f64) -> Self {
-        let timestamp = Utc::now().timestamp();
-        let sequence = 0;
+        Self::new_with_sequence(sender, recipient, amount, Utc::now().timestamp(), 0)
+    }
+
+    pub fn new_with_sequence(sender: PublicKey, recipient: PublicKey, amount: f64, timestamp: i64, sequence: u64) -> Self {
         let id = "".to_string();
         let mut tx = Self {
             id,
@@ -73,11 +75,32 @@ impl Transaction {
 }
 
 pub fn verify(transaction: &Transaction) -> bool {
-    false
+    transaction.id == hex::encode(transaction.hash())
 }
 
 pub fn process(transaction: &mut Transaction) {
     let hash = transaction.hash();
-    transaction.sequence += 1;
     transaction.id = hex::encode(hash);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deterministic_transaction_id_matches_its_contents() {
+        let transaction = Transaction::new_with_sequence(PublicKey::from([1; 32]), PublicKey::from([2; 32]), 20.0, 1_700_000_000, 7);
+        let identical = Transaction::new_with_sequence(PublicKey::from([1; 32]), PublicKey::from([2; 32]), 20.0, 1_700_000_000, 7);
+
+        assert_eq!(transaction.id, identical.id);
+        assert!(verify(&transaction));
+    }
+
+    #[test]
+    fn changed_transaction_body_invalidates_its_id() {
+        let mut transaction = Transaction::new_with_sequence(PublicKey::from([1; 32]), PublicKey::from([2; 32]), 20.0, 1_700_000_000, 7);
+        transaction.amount = 200.0;
+
+        assert!(!verify(&transaction));
+    }
 }

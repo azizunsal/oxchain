@@ -21,6 +21,13 @@ A simple blockchain implementation in Rust, intended as a learning resource for 
 - Live countdown timer showing seconds until the next scheduled block
 - Mining log panel with colour-coded output
 
+**Guided consensus lesson** (`http://localhost:3000/lesson`)
+- Five-minute comparison of a bank-managed ledger and a proof-of-work network
+- Shows honest nodes temporarily disagreeing, then converging without a central operator
+- Desktop side-by-side view and accessible mobile comparison tabs
+- Neutral trade-off summary and comprehension check
+- CI enforces at least 80% line coverage for the changed consensus modules; untouched legacy modules are excluded from this scoped gate
+
 ---
 
 ### Running
@@ -29,6 +36,7 @@ A simple blockchain implementation in Rust, intended as a learning resource for 
 # Web UI (recommended)
 cargo run --bin server
 # Open http://localhost:3000
+# Guided lesson: http://localhost:3000/lesson
 
 # Headless (original entry point)
 cargo run

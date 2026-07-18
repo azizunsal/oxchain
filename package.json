@@ -1,0 +1,11 @@
+{
+  "name": "oxchain-browser-tests",
+  "private": true,
+  "scripts": {
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0"
+  },
+  "version": "0.2.0.0"
+}

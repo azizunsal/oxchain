@@ -30,6 +30,6 @@ fn create_genesis_block(blocks: &mut Blocks) {
     let tx = Transaction::new(wallet_1.public_key, wallet_2.public_key, 30.0);
     let mut genesis_block = Block::new(0, "".to_string());
     genesis_block.add_transaction(Some(tx));
-    genesis_block.mine();
+    genesis_block.mine().expect("genesis block must mine");
     blocks.0.push(genesis_block);
 }
